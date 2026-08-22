@@ -1,0 +1,10 @@
+# מה שלא צריך בזמן ריצה. האריזה נעשית מתיקיית dist, אבל אם יארזו את v2/
+# עצמה — אלה הקבצים שאין להכניס לתוסף.
+node_modules/
+src/
+docs/
+*.map
+package.json
+package-lock.json
+tsconfig.json
+vite.config.ts

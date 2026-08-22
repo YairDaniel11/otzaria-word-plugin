@@ -1,0 +1,80 @@
+/* כל הצבעים מגיעים מערכת הנושא של אוצריא דרך CSS variables.
+   הערכים כאן הם fallback לפיתוח בדפדפן בלבד — בזמן ריצה theme.ts דורס אותם. */
+:root {
+  --color-primary: #1565c0;
+  --color-on-primary: #ffffff;
+  --color-surface: #f8f9fa;
+  --color-on-surface: #1a1a2e;
+  --color-surface-high: #ece6f0;
+  --color-surface-highest: #e0e0e0;
+  --color-outline: #cbd5e1;
+  --color-error: #b00020;
+  --font-ui: 'FrankRuhlCLM', 'David', serif;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --topbar-height: 48px;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--font-ui);
+  overflow: hidden;
+}
+
+/* פס הכותרת — אותו גובה וצבע כמו הסרגל העליון של מסכי הספרים באוצריא */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--topbar-height);
+  padding: 0 16px;
+  background: var(--color-surface-high);
+  color: var(--color-on-surface);
+  border-bottom: 1px solid var(--color-outline);
+}
+
+.topbar__title { font-weight: 600; }
+
+.spike-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-outline);
+}
+
+button {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-highest);
+  color: var(--color-on-surface);
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.5; cursor: default; }
+
+.editor-host {
+  height: calc(100% - var(--topbar-height) - 49px);
+  overflow: auto;
+  background: var(--color-surface-highest);
+}
+
+.status {
+  padding: 4px 16px;
+  font-size: 13px;
+  color: var(--color-on-surface);
+  border-top: 1px solid var(--color-outline);
+}
+
+.status--error { color: var(--color-error); }
