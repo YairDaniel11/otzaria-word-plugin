@@ -1651,8 +1651,62 @@ async function saveAsDefault(){
 }
 
 /* ── EXPORT / PRINT ── */
+let _exportInProgress=false;
+async function _exportCall(method,args){
+  const response=await Otzaria.call(method,args);
+  if(response?.success!==true){
+    const error=new Error('File export failed');
+    error.code=response?.error?.code;
+    throw error;
+  }
+  return response.data;
+}
+async function _saveExportBlob(blob,filename){
+  if(_exportInProgress){notify('שמירת קובץ כבר מתבצעת');return false;}
+  _exportInProgress=true;
+  let writeToken;
+  try{
+    if(blob.size===0){notify('המסמך ריק. הוסף תוכן לפני הייצוא.');return false;}
+    const app=await _exportCall('app.getInfo');
+    const ticket=await _exportCall('fs.beginBinaryWrite',{
+      purpose:'user-file',expectedSize:blob.size
+    });
+    writeToken=ticket.writeToken;
+    if(app.platform==='android'&&ticket.saveAsMode!=='document-copy'){
+      notify('גרסת אוצריא זו אינה תומכת בשמירת קבצים באנדרואיד. עדכן לגרסה הכוללת שמירה דרך בורר המסמכים.');
+      return false;
+    }
+    const uploaded=await fetch(ticket.uploadUrl,{
+      method:'PUT',headers:{'Content-Type':blob.type},body:blob
+    });
+    if(!uploaded.ok)throw new Error('File upload failed');
+    const result=await _exportCall('fs.commitUserFileWrite',{
+      writeToken,suggestedName:filename,
+      extension:filename.split('.').pop(),title:'שמירת המסמך'
+    });
+    writeToken=null;
+    if(result?.cancelled===true){notify('שמירת הקובץ בוטלה');return false;}
+    if(result?.cancelled!==false||typeof result.name!=='string'||result.size!==blob.size){
+      throw new Error('Invalid save result');
+    }
+    notify('✓ '+result.name+' נשמר');
+    return true;
+  }catch(error){
+    notify(error?.code==='error.permission_denied'
+      ?'לא אושרה לתוסף הרשאת שמירת קבצים. ניתן לאשרה בהגדרות התוסף.'
+      :error?.code==='error.too_large'
+        ?'המסמך גדול מדי לייצוא. הקטן אותו ונסה שוב.'
+        :'לא ניתן לשמור את הקובץ. התוכן נשאר בעורך; נסה שוב ובחר מיקום אחר.');
+    return false;
+  }finally{
+    if(writeToken){
+      try{await Otzaria.call('fs.abortBinaryWrite',{writeToken});}catch(error){}
+    }
+    _exportInProgress=false;
+  }
+}
 /* ══ DOCX (real Open XML .docx) ══ */
-function exportDocx(){
+async function exportDocx(){
   const title=document.getElementById('doc-title').value||'מסמך';
   const body=_htmlToOoxml(_getDocHTML());
   const NW='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -1674,12 +1728,7 @@ function exportDocx(){
     {name:'word/settings.xml',text:WSETTINGS},
   ]);
   const blob=new Blob([zip],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download=title+'.docx';
-  document.body.appendChild(a);a.click();
-  document.body.removeChild(a);URL.revokeObjectURL(url);
-  notify('✓ '+title+'.docx נשמר');
+  return _saveExportBlob(blob,title+'.docx');
 }
 
 /* ZIP builder (no compression) */
@@ -3050,7 +3099,7 @@ function replaceHeadingLvl(){
   });
   schedSave();buildOutline();notify('✓ הוחלפו '+count+' כותרות H'+f+' → H'+t);
 }
-function exportOtzaria(){
+async function exportOtzaria(){
   const title=document.getElementById('doc-title').value||'ספר';
   const tmp=document.createElement('div');
   tmp.innerHTML=_getDocHTML();
@@ -3081,12 +3130,7 @@ function exportOtzaria(){
   html+=Array.from(tmp.childNodes).map(cleanNode).join('');
   html=html.replace(/\n{3,}/g,'\n\n').trim();
   const blob=new Blob([html],{type:'text/plain;charset=utf-8'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;a.download=title+'.txt';
-  document.body.appendChild(a);a.click();
-  document.body.removeChild(a);URL.revokeObjectURL(url);
-  notify('✓ '+title+'.txt נשמר');
+  return _saveExportBlob(blob,title+'.txt');
 }
 function importDocxForBooks(){
   if(typeof mammoth==='undefined'){notify('⚠ mammoth לא נטען');return;}
@@ -3217,29 +3261,26 @@ function saveDocAs(){
       <label style="font-size:.85em;display:flex;align-items:center;gap:8px;margin:0;cursor:pointer"><input type="radio" name="sas-fmt" value="docx"/> Word (.docx)</label>
     </div>`;
   dlg.querySelector('#sas-name').focus();
-  addDlgBtn(dlg,'שמור',()=>{
+  addDlgBtn(dlg,'שמור',async()=>{
     const title=dlg.querySelector('#sas-name').value.trim()||'מסמך חדש';
     const fmt=dlg.querySelector('input[name="sas-fmt"]:checked').value;
     document.getElementById('doc-title').value=title;
     if(docs[docIdx])docs[docIdx].title=title;
     dlg.remove();
+    schedSave();
     if(fmt==='html'){
       const html=`<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="UTF-8"/><title>${title}</title></head><body style="font-family:'Times New Roman',serif;font-size:12pt;direction:rtl;padding:60px 80px;line-height:1.5">${_getDocHTML()}</body></html>`;
-      _dlBlob(html,'text/html;charset=utf-8',title+'.html');
+      return _dlBlob(html,'text/html;charset=utf-8',title+'.html');
     }else if(fmt==='txt'){
-      _dlBlob(_getDocText(),'text/plain;charset=utf-8',title+'.txt');
+      return _dlBlob(_getDocText(),'text/plain;charset=utf-8',title+'.txt');
     }else if(fmt==='docx'){
-      exportDocx();return;
+      return exportDocx();
     }
-    schedSave();notify('נשמר: '+title);
   },true);
   addDlgBtn(dlg,'בטל',()=>dlg.remove(),false);
 }
 function _dlBlob(content,type,filename){
-  const blob=new Blob([content],{type});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');a.href=url;a.download=filename;
-  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  return _saveExportBlob(new Blob([content],{type}),filename);
 }
 function clearAllData(){
   if(!confirm('למחוק את כל הנתונים השמורים ולהתחיל מחדש?'))return;
